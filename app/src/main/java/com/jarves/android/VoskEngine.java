@@ -45,6 +45,7 @@ public final class VoskEngine {
     }
 
     private void runRecognition() {
+        boolean failed = false;
         try {
             listener.onStatus("Carregando modelo de português...");
             File modelDir = copyAssetTree("vosk-model-small-pt-0.3");
@@ -106,11 +107,14 @@ public final class VoskEngine {
                 }
             }
         } catch (Exception e) {
-            if (running) listener.onError(e);
+            if (running) {
+                failed = true;
+                listener.onError(e);
+            }
         } finally {
             running = false;
             releaseResources();
-            listener.onStatus("Escuta encerrada.");
+            if (!failed) listener.onStatus("Escuta encerrada.");
         }
     }
 
