@@ -19,6 +19,7 @@ public class JarvesService extends Service {
     private boolean ttsReady = false;
     private boolean listening = false;
     private boolean finishing = false;
+    private String pendingSpeech = null;
     private String pendingTaskerCommand = "";
     private NotificationManager notificationManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -33,6 +34,7 @@ public class JarvesService extends Service {
             if (result == TextToSpeech.SUCCESS) {
                 tts.setLanguage(new Locale("pt", "BR"));
                 ttsReady = true;
+                if (pendingSpeech != null) speakNow(pendingSpeech);
             }
         });
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -171,11 +173,15 @@ public class JarvesService extends Service {
         listening = false;
         if (vosk != null) { vosk.stop(); vosk = null; }
         updateStatus("Respondendo por voz...");
-        if (ttsReady && tts != null) {
-            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarves-response");
-        } else {
-            handler.postDelayed(() -> stopSelf(), 3500);
-        }
+        pendingSpeech = message;
+        if (ttsReady && tts != null) speakNow(message);
+    }
+
+    private void speakNow(String message) {
+        pendingSpeech = null;
+        if (tts == null) { stopSelf(); return; }
+        int result = tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarves-response");
+        if (result == TextToSpeech.ERROR) handler.postDelayed(() -> stopSelf(), 1000);
     }
 
     @Override public void onDestroy() {
