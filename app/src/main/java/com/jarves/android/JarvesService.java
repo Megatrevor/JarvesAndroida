@@ -8,6 +8,7 @@ import android.os.*;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -32,7 +33,7 @@ public class JarvesService extends Service {
         showForeground("Aguardando comando. O microfone está desligado.");
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("pt", "BR"));
+                configureJarvesVoice();
                 ttsReady = true;
                 if (pendingSpeech != null) speakNow(pendingSpeech);
             }
@@ -42,6 +43,47 @@ public class JarvesService extends Service {
             @Override public void onDone(String id) { handler.post(() -> stopSelf()); }
             @Override public void onError(String id) { handler.post(() -> stopSelf()); }
         });
+    }
+
+    /**
+     * Procura uma voz masculina instalada em português brasileiro.
+     * Se o mecanismo TTS não identificar uma voz masculina, mantém a voz
+     * pt-BR disponível e ajusta o tom e a velocidade para uma sonoridade
+     * mais grave, calma e semelhante ao estilo de um assistente tecnológico.
+     */
+    private void configureJarvesVoice() {
+        if (tts == null) return;
+        int languageResult = tts.setLanguage(new Locale("pt", "BR"));
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts.setLanguage(new Locale("pt"));
+        }
+
+        try {
+            Voice bestMaleVoice = null;
+            Set<Voice> available = tts.getVoices();
+            if (available != null) {
+                for (Voice voice : available) {
+                    Locale locale = voice.getLocale();
+                    if (locale == null || !"pt".equalsIgnoreCase(locale.getLanguage())) continue;
+                    String country = locale.getCountry();
+                    if (!"BR".equalsIgnoreCase(country)) continue;
+                    String name = voice.getName().toLowerCase(Locale.ROOT);
+                    if (name.contains("male") || name.contains("masculino") || name.contains("homem")) {
+                        if (bestMaleVoice == null || voice.getQuality() > bestMaleVoice.getQuality()) {
+                            bestMaleVoice = voice;
+                        }
+                    }
+                }
+            }
+            if (bestMaleVoice != null) tts.setVoice(bestMaleVoice);
+        } catch (Exception ignored) {
+            // A seleção de voz varia conforme o mecanismo TTS instalado.
+        }
+
+        // Tom mais grave e fala ligeiramente mais pausada.
+        tts.setPitch(0.82f);
+        tts.setSpeechRate(0.92f);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
@@ -99,7 +141,7 @@ public class JarvesService extends Service {
     private void handleSpeech(String raw) {
         String text = raw.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd} ]", " ").replaceAll("\\s+", " ").trim();
         text = text.replaceFirst("^(jarves|jarvis)\\s*", "").trim();
-        if (text.isEmpty()) speak("Não entendi o comando. Toque no botão e tente novamente.");
+        if (text.isEmpty()) speak("Não entendi o que você disse. Toque no botão e fale novamente.");
         else executeCommand(text);
     }
 
@@ -123,10 +165,12 @@ public class JarvesService extends Service {
         } else if (c.contains("silêncio") || c.contains("silencio")) {
             ((AudioManager)getSystemService(AUDIO_SERVICE)).adjustVolume(AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
             speak("Som silenciado.");
-        } else if (c.matches(".*(ligar|ligue|chamar|chame).*\\d{8,}.*")) {
+        } else if (c.matches(".*(ligar|ligue|chamar|chame).*\\\\d{8,}.*")) {
             String n = c.replaceAll("\\D", "");
             if (n.length() >= 8) call(n); else speak("Não consegui identificar o número.");
-        } else speak("Ainda não tenho esse comando. Toque no botão para tentar outro comando.");
+        } else {
+            speak("Esse comando ainda não está cadastrado no Jarves. Posso executar os comandos que já foram programados. Em uma próxima atualização, poderei receber novos comandos.");
+        }
     }
 
     private void openPackage(String pkg, String name) {
