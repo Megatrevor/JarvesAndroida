@@ -123,7 +123,7 @@ public class JarvesService extends Service {
         } else if (c.contains("silêncio") || c.contains("silencio")) {
             ((AudioManager)getSystemService(AUDIO_SERVICE)).adjustVolume(AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
             speak("Som silenciado.");
-        } else if (c.matches(".*(ligar|ligue|chamar|chame).*\\\\d{8,}.*")) {
+        } else if (c.matches(".*(ligar|ligue|chamar|chame).*\\d{8,}.*")) {
             String n = c.replaceAll("\\D", "");
             if (n.length() >= 8) call(n); else speak("Não consegui identificar o número.");
         } else speak("Ainda não tenho esse comando. Toque no botão para tentar outro comando.");
